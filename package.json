@@ -1,0 +1,33 @@
+{
+  "name": "chatroots",
+  "version": "0.2.0",
+  "private": true,
+  "files": [
+    "apps",
+    "packages",
+    "plugins",
+    "docs",
+    "test",
+    "LICENSE",
+    "README.zh-CN.md",
+    "ROADMAP.md",
+    "CHANGELOG.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Local session and memory explorer for Codex, Claude Code, OpenCode and Kiro.",
+  "engines": {
+    "node": ">=22.20.0"
+  },
+  "scripts": {
+    "start": "node apps/server.mjs",
+    "sync": "node apps/sync.mjs",
+    "demo": "node apps/server.mjs --demo",
+    "test": "node --test test/*.test.mjs",
+    "cli": "node apps/cli.mjs"
+  },
+  "bin": {
+    "chatroots": "apps/cli.mjs"
+  }
+}

@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="/style.css" />
+    <title>ChatRoots · 聊源</title>
+  </head>
+  <body>
+    <div id="gate" role="status">正在打开本地工作台…</div>
+    <div id="app" hidden>
+      <aside id="sidebar">
+        <div class="brand">
+          <svg width="35" height="35" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <rect width="36" height="36" rx="11" fill="currentColor" />
+            <g stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path
+                d="M12 20H10a3 3 0 0 1-3-3v-6a4 4 0 0 1 4-4h14a4 4 0 0 1 4 4v6a3 3 0 0 1-3 3h-2M13 13h10M18 18v10m0-9-8 7m8-7 8 7"
+              />
+              <path d="M9.5 26h1M17.5 28h1M25.5 26h1" stroke-width="4" />
+            </g>
+          </svg>
+          <strong>ChatRoots</strong><span>聊源</span>
+        </div>
+        <nav aria-label="主导航" id="navigation">
+          <small>工作空间</small>
+          <button data-view="overview" data-icon="grid">概览</button>
+          <button data-view="personal" data-icon="globe">个人全局</button>
+          <button data-view="insights" data-icon="trends">个人洞察</button>
+          <button data-view="projects" data-icon="folder">项目管理</button>
+          <button data-view="sessions" data-icon="chat">会话历史</button>
+          <small>记忆管理</small>
+          <button data-view="memory" data-icon="brain">项目记忆</button>
+          <button data-view="report" data-icon="report">整理汇总</button>
+          <button data-view="curator" data-icon="tune">记忆初审</button>
+          <small>Agent 资源</small>
+          <button data-view="delivery" data-icon="link">记忆分发</button>
+          <button data-view="mcp" data-icon="plug">MCP 服务</button>
+          <button data-view="skill" data-icon="layers">Skills 技能</button>
+        </nav>
+        <div class="foot">
+          <button id="about" data-icon="shield"><span id="mode">本机私有</span><span>v0.2.0</span></button>
+        </div>
+      </aside>
+      <button id="scrim" aria-label="关闭导航"></button>
+      <div class="workspace">
+        <header>
+          <div class="crumb">
+            <button id="menu" data-icon="menu" aria-label="切换导航"></button><span id="parent">工作空间</span
+            ><i data-icon="right"></i><strong id="current">概览</strong>
+          </div>
+          <div class="controls">
+            <select id="locale" aria-label="界面语言">
+              <option value="zh-CN">简体中文</option>
+              <option value="en">English</option></select
+            ><span id="last"></span
+            ><button id="sync" data-icon="sync" class="primary"><span>重新同步</span></button>
+          </div>
+        </header>
+        <main>
+          <div class="intro">
+            <h1 id="title">工作台概览</h1>
+            <div class="controls">
+              <button id="bind" data-icon="link" hidden>项目绑定</button>
+              <button id="context" data-icon="eye" hidden>预览可用记忆</button>
+              <label id="scope" class="scope" data-icon="folder" hidden
+                ><select id="project" aria-label="选择项目"></select
+              ></label>
+            </div>
+          </div>
+          <div id="status" role="status" hidden></div>
+          <section id="delivery" class="view board" hidden></section>
+          <section id="report" class="view board" hidden></section>
+          <section id="insights" class="view board" hidden></section>
+          <div id="overview" class="view">
+            <div id="homeBanner" class="scopeBanner"></div>
+            <div id="metrics"></div>
+            <section class="panel">
+              <div class="heading">
+                <h2>Agent 概况</h2>
+                <span id="agentCount"></span>
+              </div>
+              <div id="sources" class="scroll"></div>
+            </section>
+            <div class="split">
+              <section class="panel">
+                <div class="heading">
+                  <h2>活跃项目</h2>
+                  <button class="link" id="moreProjects">全部项目 <i data-icon="right"></i></button>
+                </div>
+                <div id="active"></div>
+              </section>
+              <section class="panel">
+                <div class="heading"><h2>会话分布</h2></div>
+                <div id="distribution"></div>
+              </section>
+            </div>
+          </div>
+          <section id="projects" class="view panel" hidden>
+            <div class="toolbar">
+              <label class="search" data-icon="search"
+                ><input
+                  type="search"
+                  id="projectFind"
+                  placeholder="搜索项目或目录"
+                  aria-label="搜索项目或目录"
+              /></label>
+              <select id="projectFilter" aria-label="项目类型">
+                <option value="">全部项目</option>
+                <option value="known">已归属</option>
+                <option value="pending">待分配</option>
+              </select>
+              <span id="projectCount"></span>
+            </div>
+            <div id="projectTable" class="scroll"></div>
+          </section>
+          <div id="sessions" class="view" hidden>
+            <section class="panel browser">
+              <div class="tools">
+                <div class="heading">
+                  <h2>会话列表</h2>
+                  <span id="count"></span>
+                </div>
+                <label class="search" data-icon="search"
+                  ><input
+                    type="search"
+                    id="search"
+                    placeholder="搜索标题或原文"
+                    maxlength="256"
+                    aria-label="搜索会话"
+                /></label>
+                <select id="filter" aria-label="会话来源"></select>
+              </div>
+              <nav id="list" aria-label="会话"></nav>
+            </section>
+            <section class="panel reader">
+              <div class="heading">
+                <h2>对话原文</h2>
+                <span id="source"></span><button class="link" id="related" data-icon="brain">相关记忆</button>
+              </div>
+              <div id="thread"></div>
+            </section>
+          </div>
+          <section id="curator" class="view" hidden>
+            <section class="panel settings">
+              <div class="heading">
+                <h2>评审配置</h2>
+                <span id="saveState" role="status"></span>
+              </div>
+              <form id="reviewConfig">
+                <label>评审插件<select id="provider"></select></label>
+                <div id="providerNote" class="subtle"></div>
+                <label
+                  >模型<input
+                    id="model"
+                    placeholder="留空使用 CLI 默认模型"
+                    maxlength="150"
+                    autocomplete="off"
+                /></label>
+                <div id="apiFields" hidden>
+                  <label
+                    >API 基础地址<input
+                      id="baseUrl"
+                      type="url"
+                      placeholder="https://api.openai.com/v1"
+                      autocomplete="off"
+                      maxlength="500"
+                  /></label>
+                  <label
+                    >API 密钥<input id="apiKey" type="password" autocomplete="new-password" maxlength="2048"
+                  /></label>
+                  <label id="forgetKey" class="toggle" hidden
+                    ><input type="checkbox" id="clearKey" />清除已保存的临时密钥</label
+                  >
+                  <p class="subtle">
+                    密钥仅保留在当前服务进程中。服务重启或切换地址后需重新填写。本机免密接口可留空。
+                  </p>
+                </div>
+                <div class="scopeRow">
+                  <label>评审范围<select id="reviewScope"></select></label>
+                  <label>每批上限<input id="batch" type="number" min="1" max="100" required /></label>
+                </div>
+                <label class="toggle"><input id="autoReview" type="checkbox" />同步后自动初审</label>
+                <p class="subtle">开启后，工作台启动和重新同步时会自动调用所选服务，每次最多一批。</p>
+                <div class="formActions">
+                  <button id="saveReview" class="primary" type="submit">保存配置</button
+                  ><button type="button" id="testReview">测试连接</button>
+                </div>
+              </form>
+            </section>
+            <div class="reviewAside">
+              <section class="panel">
+                <div class="heading">
+                  <h2 id="queueTitle">增量队列</h2>
+                  <span id="jobState" class="chip"></span>
+                </div>
+                <div class="jobBox">
+                  <select id="reviewFrom" aria-label="整理批次"></select>
+                  <strong id="queueCount"></strong>
+                  <p class="subtle" id="queueHint"></p>
+                  <progress id="jobProgress" value="0" max="1" hidden></progress>
+                  <div id="jobInfo" role="status"></div>
+                  <div class="formActions">
+                    <button class="primary" id="runReview">开始初审</button
+                    ><button id="cancelReview" hidden>停止</button
+                    ><button id="toMemory" class="link">整理汇总</button>
+                  </div>
+                </div>
+              </section>
+              <section class="panel policyBox">
+                <h2>数据与确认</h2>
+                <p>
+                  每条新增或变更的记忆只与同一范围内的相关记忆比较。模型可建议改写、标记重复或冲突，不能删除、合并或批准记忆。
+                </p>
+                <p>
+                  初审会发送候选记忆和最多 16 条参考记忆，不附带会话全文。CLI
+                  也可能连接云端。请先确认所选服务可处理这些内容。
+                </p>
+                <p>测试连接仅发送一条虚构示例，可能产生模型费用。</p>
+              </section>
+            </div>
+          </section>
+          <section id="memory" class="view panel" hidden>
+            <div id="memoryBanner" class="scopeBanner"></div>
+            <div class="toolbar">
+              <label class="search" data-icon="search"
+                ><input type="search" id="find" placeholder="搜索记忆与规则" aria-label="搜索记忆"
+              /></label>
+              <select id="kind" aria-label="记忆类型">
+                <option value="">全部类型</option>
+                <option value="native">原生记忆</option>
+                <option value="manual">手动摘取</option>
+                <option value="rules">规则与引导</option>
+                <option value="candidate">待确认</option>
+                <option value="confirmed">已确认</option>
+              </select>
+              <select id="category" aria-label="记忆分类">
+                <option value="">全部分类</option></select
+              ><select id="memoryAgent" aria-label="记忆来源"></select
+              ><span id="pending"></span>
+            </div>
+            <div id="reviewTools">
+              <div class="reviewNav" id="reviewNav" aria-label="初审筛选"></div>
+              <select id="language" aria-label="改写与预览语言">
+                <option value="zh-CN">简体中文</option>
+                <option value="en">English</option>
+              </select>
+            </div>
+            <div id="memories"></div>
+          </section>
+          <section id="resources" class="view panel" hidden>
+            <nav id="agents" aria-label="按 Agent 筛选"></nav>
+            <div class="toolbar">
+              <label class="search" data-icon="search"
+                ><input type="search" id="resourceSearch" aria-label="搜索资源" placeholder="搜索名称或来源"
+              /></label>
+              <select id="resourceStatus" aria-label="资源状态"></select>
+              <select id="level" aria-label="资源范围">
+                <option value="">全部范围</option>
+                <option value="global">个人全局</option>
+                <option value="project">项目级</option>
+              </select>
+              <span id="resourceCount"></span>
+            </div>
+            <div id="inventory" class="scroll"></div>
+            <div class="pager">
+              <span id="pageLabel"></span><button id="prev" data-icon="left" aria-label="上一页"></button
+              ><button id="next" data-icon="right" aria-label="下一页"></button>
+            </div>
+          </section>
+          <p id="hint"></p>
+        </main>
+      </div>
+    </div>
+    <dialog id="dialog">
+      <div class="heading">
+        <h2 id="dialogTitle"></h2>
+        <button id="close" data-icon="close" aria-label="关闭"></button>
+      </div>
+      <div id="detail"></div>
+    </dialog>
+    <div id="error" role="alert"></div>
+    <script type="module" src="/ui.js"></script>
+  </body>
+</html>
