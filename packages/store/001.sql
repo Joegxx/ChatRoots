@@ -164,3 +164,5 @@ CREATE INDEX IF NOT EXISTS delivered_per_revision ON delivery_item(revision_id,s
 CREATE TABLE IF NOT EXISTS proposal_origin(
   memory_id TEXT PRIMARY KEY REFERENCES memory(id), channel TEXT NOT NULL
 ) STRICT;
+
+CREATE TABLE IF NOT EXISTS pinned_project(project TEXT PRIMARY KEY REFERENCES project(id)) STRICT;

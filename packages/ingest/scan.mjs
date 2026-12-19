@@ -7,7 +7,9 @@ import claude from '../../plugins/claude/index.mjs'
 import opencode from '../../plugins/opencode/index.mjs'
 import kiro from '../../plugins/kiro/index.mjs'
 
+import workbuddy from '../../plugins/workbuddy/index.mjs'
 export const sources = [codex, claude, opencode, kiro]
+export const adapters = [...sources, workbuddy]
 export function locations(home = homedir(), env = process.env) {
   const conf = env.XDG_CONFIG_HOME || join(home, '.config')
   return {
@@ -15,11 +17,12 @@ export function locations(home = homedir(), env = process.env) {
     claude: env.CLAUDE_CONFIG_DIR || join(home, '.claude'),
     opencode: env.OPENCODE_DATA_DIR || join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'opencode'),
     openconfig: env.OPENCODE_CONFIG_DIR || join(conf, 'opencode'),
+    workbuddy: env.WORKBUDDY_HOME || join(home, '.workbuddy'),
     kiro: env.KIRO_HOME || join(home, '.kiro'),
   }
 }
 
-export async function collect(plugin, home, paths, previous = new Map()) {
+export async function collect(plugin, home, paths, previous = new Map(), instance = plugin) {
   const groups = new Map()
   const roots = new Map(),
     issues = {},
@@ -28,16 +31,24 @@ export async function collect(plugin, home, paths, previous = new Map()) {
   const issue = (code) => {
     issues[code] = (issues[code] || 0) + 1
   }
-  const id = plugin.id
-  if (paths[id] && !stat(paths[id])?.isDirectory()) issue('source-missing')
+  const id = instance.id
+  const deleted = [],
+    references = new Map()
+  if (paths[plugin.id] && !stat(paths[plugin.id])?.isDirectory()) issue('source-missing')
   const ctx = {
     home: canonical(home) || home,
     paths,
     roots,
     issue,
+    deleted(nativeId) {
+      deleted.push(sid(id, nativeId))
+    },
+    reference(project) {
+      references.set(project, (references.get(project) || 0) + 1)
+    },
     inbox() {
       const key = 'g-' + digest(id).slice(0, 24)
-      groups.set(key, { id: key, label: plugin.label + ' · 独立会话', path: '' })
+      groups.set(key, { id: key, label: instance.label + ' · 独立会话', path: '' })
       return key
     },
     project(cwd, fallback) {
@@ -59,7 +70,7 @@ export async function collect(plugin, home, paths, previous = new Map()) {
     reuse(stamp, nativeId, project) {
       const prior = previous.get(stamp)
       if (!prior || prior.id !== sid(id, nativeId) || prior.project !== project) return false
-      sessions.set(prior.id, { cached: true, key: prior.id, fingerprint: prior.fingerprint })
+      sessions.set(prior.id, { cached: true, project, key: prior.id, fingerprint: prior.fingerprint })
       return true
     },
     session(row) {
@@ -88,9 +99,9 @@ export async function collect(plugin, home, paths, previous = new Map()) {
     memory(row) {
       const body = redact(row.body)
       const evidence = (row.evidence || []).map((e) => ({
-        source: e.sourceId,
-        sid: sid(e.sourceId, e.session),
-        mid: e.message ? mid(e.sourceId, e.session, e.message) : null,
+        source: e.sourceId === plugin.id ? id : e.sourceId,
+        sid: sid(e.sourceId === plugin.id ? id : e.sourceId, e.session),
+        mid: e.message ? mid(e.sourceId === plugin.id ? id : e.sourceId, e.session, e.message) : null,
         digest: e.digest || null,
         role: e.role || null,
       }))
@@ -115,15 +126,19 @@ export async function collect(plugin, home, paths, previous = new Map()) {
   await plugin.collect(ctx)
   const projects = [...roots].map(([id, p]) => ({
     id,
-    label: p ? basename(p) || p : '待分配 · ' + plugin.label + ' ' + id.slice(2, 8),
+    label: p ? basename(p) || p : '待分配 · ' + instance.label + ' ' + id.slice(2, 8),
     path: p ? (p === home ? '~' : p.startsWith(home + '/') ? '~' + p.slice(home.length) : p) : '',
   }))
   return {
     id,
-    label: plugin.label,
+    label: instance.label,
     sessions: [...sessions.values()],
     memories: [...memories.values()],
     projects: [...projects, ...groups.values()],
     issues,
+    deleted,
+    references,
+    roots,
+    home: ctx.home,
   }
 }

@@ -1,12 +1,14 @@
 import { existsSync } from 'node:fs'
 import { json } from 'node:stream/consumers'
 import { join } from 'node:path'
+import { resolveStore } from '../packages/spaces/control.mjs'
 import { config } from './start.mjs'
 import { store } from '../packages/store/service.mjs'
 
 process.umask(0o077)
 const args = process.argv.slice(2)
-const { dir } = config(args.includes('--demo'))
+const flag = args.indexOf('--space')
+const dir = resolveStore(config(args.includes('--demo')).dir, flag === -1 ? undefined : args[flag + 1])
 if (!existsSync(join(dir, 'memory.sqlite')) || !existsSync(join(dir, 'sessions.sqlite')))
   throw Error('No local index')
 const db = store(dir)

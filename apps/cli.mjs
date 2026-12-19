@@ -1,7 +1,15 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util'
-import { existsSync, statSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, statSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import {
+  resolveStore,
+  migrationPreview,
+  guardRoot,
+  control,
+  initialize,
+  spaceDir,
+} from '../packages/spaces/control.mjs'
 import { config } from './start.mjs'
 import { store } from '../packages/store/service.mjs'
 import { transfer, encode, decode } from '../packages/store/transfer.mjs'
@@ -18,6 +26,8 @@ const help = `ChatRoots ${version}
   import --file FILE.json|FILE.md import candidates, never approvals
   backup --to NEW_DIR             both databases including private history
   restore --from BACKUP --to NEW_DIR
+  preflight                       read-only legacy migration report
+In space mode pass --space work or --space personal, including backup.
 Scope defaults to the indexed working directory. Use --cwd DIR or --global.
 Use CHATROOTS_DATA_DIR to select an existing local index.`
 const send = (value) =>
@@ -40,7 +50,7 @@ async function main() {
     allowPositionals: true,
     options: {
       ...Object.fromEntries(
-        ['cwd', 'language', 'budget', 'limit', 'query', 'file', 'from', 'to'].map((k) => [
+        ['space', 'cwd', 'language', 'budget', 'limit', 'query', 'file', 'from', 'to'].map((k) => [
           k,
           { type: 'string' },
         ]),
@@ -62,27 +72,71 @@ async function main() {
     import: ['file'],
     export: ['file', 'language'],
     backup: ['to'],
+    preflight: [],
     restore: ['from', 'to'],
   }
   if (!Object.hasOwn(allowed, cmd) || positionals.length !== 1 || (v.global && v.cwd !== undefined))
     throw Error()
-  const scoped = !['backup', 'restore'].includes(cmd)
-  if (Object.keys(v).some((k) => !allowed[cmd].includes(k) && !(scoped && ['global', 'cwd'].includes(k))))
+  const scoped = !['backup', 'restore', 'preflight'].includes(cmd)
+  if (
+    Object.keys(v).some(
+      (k) =>
+        !allowed[cmd].includes(k) &&
+        !(k === 'space' && !['restore', 'preflight'].includes(cmd)) &&
+        !(scoped && ['global', 'cwd'].includes(k)),
+    )
+  )
     throw Error()
+  const root = config().dir
+  guardRoot(root)
+  if (cmd === 'preflight') return send(migrationPreview(root))
   if (cmd === 'restore') {
-    transfer(resolve(v.from), resolve(v.to))
+    const to = resolve(v.to),
+      from = resolve(v.from)
+    const meta = JSON.parse(readFileSync(join(from, 'snapshot.json'), 'utf8'))
+    if (meta.space) {
+      if (!['work', 'personal'].includes(meta.space) || !Array.isArray(meta.owned)) throw Error()
+      // Exclusive creation ensures the cleanup path can never remove an existing directory.
+      mkdirSync(to, { mode: 0o700 })
+      try {
+        initialize(to)
+        transfer(from, spaceDir(to, meta.space), null, meta.space)
+        control(
+          to,
+          (reg) => {
+            for (const item of meta.owned) reg.claim(item, meta.space)
+          },
+          true,
+        )
+      } catch (error) {
+        rmSync(to, { recursive: true, force: true })
+        throw error
+      }
+    } else transfer(from, to)
     return send({ restored: true })
   }
-  const { dir } = config()
+  const dir = resolveStore(root, v.space)
   if (!['memory.sqlite', 'sessions.sqlite'].every((f) => existsSync(join(dir, f))))
     throw Error('Missing index. Run npm run sync first.')
   const db = store(dir)
   try {
     if (cmd === 'backup') {
-      transfer(dir, resolve(v.to), db)
+      if (v.space) control(root, (reg) => transfer(dir, resolve(v.to), db, v.space, reg.owned(v.space)), true)
+      else transfer(dir, resolve(v.to), db)
       return await send({ backedUp: true })
     }
-    const { delivery } = db
+    const delivery = {
+      ...db.delivery,
+      ...Object.fromEntries(
+        ['retrieve', 'propose', 'exportEntries'].map((name) => [
+          name,
+          (...args) => {
+            if (resolveStore(root, v.space) !== dir) throw Error()
+            return db.delivery[name](...args)
+          },
+        ]),
+      ),
+    }
     const project = v.global ? null : delivery.projectFor(v.cwd ?? process.cwd())
     const defaults = {
       language: v.language ?? 'zh-CN',
@@ -135,7 +189,7 @@ async function main() {
 }
 main().catch((e) => {
   console.error(
-    /^(Unknown project\.|Missing index\.)/.test(e.message)
+    /^(Unknown project\.|Missing index\.|Space required\.)/.test(e.message)
       ? e.message
       : 'ChatRoots could not complete the operation. Check --help, inputs, paths and permissions.',
   )

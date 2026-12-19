@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { sources } from '../packages/ingest/scan.mjs'
+import { adapters } from '../packages/ingest/scan.mjs'
 import { redact } from '../packages/ingest/read.mjs'
 
 // Only the embedding application can opt in. No discovery via HTTP, project files or database fields.
@@ -12,7 +12,7 @@ export async function loadExtension(options) {
     !plugin ||
     !/^[a-z][a-z0-9-]{1,48}$/.test(plugin.id) ||
     plugin.id === 'manual' ||
-    sources.some((s) => s.id === plugin.id) ||
+    adapters.some((s) => s.id === plugin.id) ||
     typeof plugin.label !== 'string' ||
     !plugin.label.trim() ||
     typeof plugin.collect !== 'function'

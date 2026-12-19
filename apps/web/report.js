@@ -617,7 +617,10 @@ export function reviewReport({ api, dialog, go, tools, verdicts, refreshCatalog 
     root.replaceChildren(heading, cards, info, ...(compared.length ? [comparison] : []), panel)
     render()
     if (run?.provider === 'reassessment' && run.id === catalog.latestBatch?.id)
-      localStorage.setItem('chatroots-seen-review', run.id)
+      localStorage.setItem(
+        'chatroots-seen-review-' + (document.documentElement.dataset.space || 'legacy'),
+        run.id,
+      )
     if (!enabled) timer = setTimeout(() => show(catalog, selected, filtersNow()), 1500)
   }
   return { show, hide }

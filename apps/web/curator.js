@@ -84,6 +84,12 @@ export function curatorPanel({ api, dialog, openMemory, verdicts }) {
     $('baseUrl').value = c.baseUrl || 'https://api.openai.com/v1'
     $('apiKey').value = ''
     $('clearKey').checked = false
+    $('modelConsent').hidden = !state.requireConsent
+    $('modelConsent').querySelector('span').textContent = t(
+      '允许本空间调用评审模型（包括可能联网的 CLI）',
+      'Allow model review in this space, including networked CLI calls',
+    )
+    $('allowModel').checked = !!c.allowModel
     $('autoReview').checked = c.auto
     $('batch').value = c.limit
     $('reviewScope').value = c.scope || ''
@@ -123,9 +129,12 @@ export function curatorPanel({ api, dialog, openMemory, verdicts }) {
     const missing = config.needsKey && !state.hasKey && !dirty
     for (const control of form.elements) control.disabled = locked
     $('baseUrl').disabled = locked || $('provider').value !== 'openai'
+    const blocked = state.requireConsent && !$('allowModel').checked
+    $('autoReview').disabled = locked || blocked
+    if (blocked) $('autoReview').checked = false
     $('saveReview').disabled = locked || !dirty || !valid
-    $('testReview').disabled = locked || syncing || dirty || !valid || missing
-    $('runReview').disabled = locked || syncing || dirty || !valid || missing || !pending
+    $('testReview').disabled = blocked || locked || syncing || dirty || !valid || missing
+    $('runReview').disabled = blocked || locked || syncing || dirty || !valid || missing || !pending
     $('runReview').hidden = running
     $('cancelReview').hidden = !running
     $('toMemory').disabled = dirty || locked
@@ -252,6 +261,7 @@ export function curatorPanel({ api, dialog, openMemory, verdicts }) {
       provider: $('provider').value,
       model: $('model').value.trim(),
       baseUrl: $('baseUrl').value.trim(),
+      allowModel: $('allowModel').checked,
       auto: $('autoReview').checked,
       scope: $('reviewScope').value || null,
       limit: $('batch').valueAsNumber,

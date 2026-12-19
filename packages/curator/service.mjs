@@ -29,7 +29,7 @@ function validate(data, registry, db) {
   if (provider === 'openai') check(model)
   return { provider, scope, auto, limit, model, baseUrl }
 }
-export function curator(db, { curators = [], timeoutMs = 120000 } = {}) {
+export function curator(db, { curators = [], requireConsent = false, timeoutMs = 120000 } = {}) {
   const registry = plugins(curators)
   const saved = db.curator.preferences()
   const initial = { provider: 'codex', model: '', baseUrl: '', scope: null, auto: false, limit: 10 }
@@ -52,6 +52,7 @@ export function curator(db, { curators = [], timeoutMs = 120000 } = {}) {
       sources.get(batch).count++
     }
     return {
+      requireConsent,
       batches: [...sources.values()],
       config,
       version,
@@ -68,6 +69,10 @@ export function curator(db, { curators = [], timeoutMs = 120000 } = {}) {
   function save(data) {
     check(!controller && data.version === version)
     const prefs = validate(data.config, registry, db)
+    if (requireConsent) {
+      prefs.allowModel = data.config.allowModel === true
+      check(!prefs.auto || prefs.allowModel)
+    }
     const apiKey = data.apiKey || ''
     check(typeof apiKey === 'string' && /^[\x21-\x7e]{0,2048}$/.test(apiKey))
     check(!apiKey || prefs.provider === 'openai')
@@ -145,6 +150,7 @@ export function curator(db, { curators = [], timeoutMs = 120000 } = {}) {
   function start({ test = false, version: requested, from = null }) {
     check(from === null || (!test && typeof from === 'string' && from.length > 0 && from !== 'pending'))
     check(!controller && !closed && requested === version && typeof test === 'boolean')
+    check(!requireConsent || config.allowModel === true)
     validate(config, registry, db)
     const plugin = registry.get(config.provider)
     check(plugin && plugin.available !== false, 'unavailable')

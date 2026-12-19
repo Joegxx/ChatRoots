@@ -2,7 +2,7 @@
 
 [English](README.md)　|　简体中文　·　v0.2.0　·　[Apache-2.0](LICENSE)　·　[路线图](ROADMAP.md)
 
-把 Codex、Claude Code、OpenCode 和 Kiro 的本地历史放进一个工作台。可以从消息摘取记忆，查看已知的来源会话，按项目确认哪些内容可以进入上下文。
+把 Codex、Claude Code、OpenCode、Kiro 和 WorkBuddy 的本地历史放进一个工作台。可以从消息摘取记忆，查看已知的来源会话，按项目确认哪些内容可以进入上下文。
 
 ![聊源工作台，合成数据](docs/workbench.png)
 
@@ -16,11 +16,21 @@ npm start
 
 打开终端输出的 **完整私有地址**，包括末尾的访问码。只监听本机 127.0.0.1，默认端口 7412。访问码每次重启更换，网页读取后将它从地址栏移除。不要转发链接或把终端输出贴进问题报告。按 Ctrl+C 退出。端口冲突可以运行 `CHATROOTS_PORT=7413 npm start`。
 
-启动时自动读取四个来源，创建两个本地明文 SQLite 数据库。只在你有权读取和保存这些数据的电脑上运行。先体验合成数据时使用 `npm run demo`，它不扫描真实来源。
+### 工作与私人空间（开发版）
+
+新目录启动后默认开启两个独立空间，所有来源都要先授权。进入 **空间与来源 → 预览与归属**，选择来源的默认用途，或给工作区、目录树、单段会话分别指定空间。留空的记录保持待归属。选择后点击「确认归属」，再分别切换到两个目标空间点「重新同步」。从某个空间同步只发布到该空间。
+
+同一路径可在「登记项目」里同时加入两个空间。登记只添加项目入口。两边的会话、记忆、证据、审核、资源和模型设置独立。多个同类 Agent 实例可登记不同配置目录。初审需要在各自空间明确开启模型调用。
+
+**已有 v0.2 目录** 继续使用原来的单库模式和四个来源。可用 `npm run cli -- preflight` 只读核对原库，或在「空间与来源」查看。启用后得到两个空白空间，原库保留在原目录，旧入口失效。要保留历史，请使用 [B.1 迁移向导](docs/legacy-migration.md)。运行 `npm run migrate -- --backup --snapshot "$HOME/chatroots-backup" --open` 创建备份并在本机核对归属。确认只锁定方案，后续离线迁移会写入全新的目录。
+
+多空间模式下，以下示例中的同步、检索、MCP、Hook、导入导出和备份命令都需追加 `--space work` 或 `--space personal`。例如 `npm run sync -- --space work`、`npm run cli -- context --space personal --global`。恢复使用备份中记录的空间，恢复后重新核对来源规则。使用说明与限制见[空间设计与实现状态](docs/spaces-and-connectors.md)。
+
+空间内容以明文 SQLite 保存。只在你有权读取和保存这些数据的电脑上运行。先体验合成数据时使用 `npm run demo`，它不扫描真实来源。
 
 | 命令 | 用途 |
 |---|---|
-| npm start | 浏览器工作台，启动后自动同步，页面可手动重扫 |
+| npm start | 浏览器工作台。多空间按需同步，旧版单库启动时同步 |
 | npm run sync | 单次导入并输出各来源数量、问题码和用时，不打印正文 |
 | npm run sync -- --full | 绕过文件复用，重新解析来源。保留审核与手动记忆 |
 | npm run demo | 独立示例库，展示多来源证据和审核 |
@@ -30,6 +40,7 @@ npm start
 
 | 来源 | 会话 | 记忆和参考材料 |
 |---|---|---|
+| WorkBuddy（空间模式） | workbuddy.db 会话索引与 projects 下的 JSONL，排除已软删除会话 | 读取非空 MEMORY.md，日期笔记仅计数。发现 .mcp.json 和 skills 目录 |
 | Codex | sessions 与 archived_sessions 下的 JSONL 和 JSONL.ZST，thread_history SQLite 补缺 | memories 数据库的 stage1_outputs、memories 下的 Markdown。AGENTS.md 单独列为规则 |
 | Claude Code | projects 下的会话及子任务 JSONL，按 uuid 和 cwd 定位 | 项目 memory 目录 Markdown，包括 MEMORY.md 索引。CLAUDE.md 和 rules 单列 |
 | OpenCode | opencode.db 的 session、message、part，合并文本片段 | AGENTS.md 单列为规则。可选读取配置目录下用户提供的 memory/*.md，不推断不存在的原生记忆 |

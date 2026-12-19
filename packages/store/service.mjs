@@ -6,7 +6,7 @@ import { personalInsights } from './insights.mjs'
 import { assessments, languages } from './assessments.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
-import { readFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, mkdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { digest } from '../plugin-sdk/ids.mjs'
 import { redact } from '../ingest/read.mjs'
@@ -37,7 +37,26 @@ export function store(dir) {
     // Rollback journal mode keeps commits across attached databases together.
     db.exec('PRAGMA ' + name + '.journal_mode=DELETE; PRAGMA ' + name + '.synchronous=FULL')
   }
-  tx(() => db.exec(readFileSync(new URL('./001.sql', import.meta.url), 'utf8')))
+  const marker = join(dir, '.space')
+  const space = existsSync(marker) ? readFileSync(marker, 'utf8') : undefined
+  try {
+    tx(() => {
+      for (const name of ['main', 'idx']) {
+        if (space) {
+          must(['work', 'personal'].includes(space))
+          if (sql('PRAGMA ' + name + '.user_version').get().user_version === 0) {
+            db.exec('CREATE TABLE ' + name + '.space_identity(space TEXT PRIMARY KEY) STRICT')
+            sql('INSERT INTO ' + name + '.space_identity VALUES(?)').run(space)
+          }
+          must(sql('SELECT space FROM ' + name + '.space_identity').get()?.space === space)
+        } else must(!sql('SELECT 1 FROM ' + name + ".sqlite_master WHERE name='space_identity'").get())
+      }
+      db.exec(readFileSync(new URL('./001.sql', import.meta.url), 'utf8'))
+    })
+  } catch (error) {
+    db.close()
+    throw error
+  }
 
   const batchStore = batches(sql, tx, memories, applyReview)
   const reviews = assessments(sql, tx, batchStore, evidence)
@@ -77,9 +96,34 @@ export function store(dir) {
     for (const e of r.evidence) link.run(id, e.source, e.sid, e.mid || '', e.role, e.digest)
     return id
   }
+  // The first rescan after a split must not silently prune historical data if
+  // a profile was moved, the source was reset, or the routing is incomplete.
+  const migrated = space && sql("SELECT 1 FROM sqlite_master WHERE name='migration_scan'").get()
+  function preservesHistory(batch) {
+    const sessions = new Map(batch.sessions.map((s) => [s.key, s]))
+    const messages = sql('SELECT id,role,digest FROM idx.message WHERE chat_id=?')
+    for (const old of sql('SELECT id,project,fingerprint FROM idx.chat WHERE source=?').iterate(batch.id)) {
+      const row = sessions.get(old.id)
+      if (!row || old.project !== row.project) return false
+      if (old.fingerprint === row.fingerprint) continue
+      const next = new Map(row.messages.map((m) => [m.id, m]))
+      for (const msg of messages.iterate(old.id)) {
+        const m = next.get(msg.id)
+        if (!m || msg.role !== m.role || msg.digest !== digest(m.text)) return false
+      }
+    }
+    const records = new Map(batch.memories.map((r) => [r.key, r]))
+    for (const m of sql('SELECT id,current_hash FROM memory WHERE source=? AND active=1').iterate(batch.id))
+      if (records.get(m.id)?.hash !== m.current_hash) return false
+    return true
+  }
   function publish(batch) {
     const { id, label, issues } = batch
-    if (!batch.sessions.length && sql('SELECT 1 FROM idx.chat WHERE source=? LIMIT 1').get(id)) {
+    if (
+      !batch.sessions.length &&
+      !batch.deleted?.length &&
+      sql('SELECT 1 FROM idx.chat WHERE source=? LIMIT 1').get(id)
+    ) {
       issues['empty-snapshot'] = 1
     }
     if (Object.keys(issues).length) {
@@ -88,6 +132,13 @@ export function store(dir) {
       return false
     }
     return tx(() => {
+      if (migrated && sql('SELECT 1 FROM migration_scan WHERE source=?').get(id)) {
+        if (!preservesHistory(batch)) {
+          issues['migration-history-changed'] = 1
+          return false
+        }
+        sql('DELETE FROM migration_scan WHERE source=?').run(id)
+      }
       const saveProject = sql(
         'INSERT INTO project VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label,path=excluded.path',
       )
@@ -118,7 +169,11 @@ export function store(dir) {
           message.run(m.id, s.key, i, m.role, m.text, m.time, digest(m.text))
         }
       }
-      for (const key of old.keys()) del.run(key, id)
+      for (const key of old.keys()) {
+        if (batch.requireDeletion && !batch.deleted.includes(key))
+          throw Error('Incomplete authoritative index')
+        del.run(key, id)
+      }
       sql('UPDATE memory SET active=0 WHERE source=?').run(id)
       const prior = new Map(
         sql('SELECT v.* FROM source_variant v JOIN memory m ON m.id=v.memory_id WHERE m.source=?')
@@ -154,7 +209,7 @@ export function store(dir) {
     const projects = sql(`SELECT p.id,p.label AS name,p.path,
       (SELECT count(*) FROM scoped_chat c WHERE c.project=p.id) AS chats,
       (SELECT count(*) FROM scoped_memory m WHERE m.project=p.id AND m.active=1) AS records
-      FROM project p WHERE chats+records>0 ORDER BY chats DESC,p.label,p.id`).all()
+      FROM project p WHERE chats+records>0 OR p.id IN (SELECT project FROM pinned_project) ORDER BY chats DESC,p.label,p.id`).all()
     const sources = sql(`SELECT s.*,(SELECT count(*) FROM scoped_chat c WHERE c.source=s.id) AS sessions,
       (SELECT coalesce(sum(count),0) FROM scoped_chat c WHERE c.source=s.id) AS messages,
       (SELECT count(*) FROM scoped_memory m WHERE m.source=s.id AND active=1 AND kind='native') AS memories,
@@ -387,6 +442,12 @@ export function store(dir) {
         sql(
           'UPDATE source_variant SET selected=(memory_id=?) WHERE fingerprint=? AND memory_id IN (SELECT id FROM scoped_memory WHERE project IS ?)',
         ).run(r.memory_id, r.conflict, project)
+      })
+    },
+    pinProject({ id, label, path }) {
+      tx(() => {
+        sql('INSERT OR IGNORE INTO project VALUES(?,?,?)').run(id, label, path)
+        sql('INSERT OR IGNORE INTO pinned_project VALUES(?)').run(id)
       })
     },
     snapshot: tx,

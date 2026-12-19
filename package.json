@@ -25,6 +25,7 @@
     "sync": "node apps/sync.mjs",
     "demo": "node apps/server.mjs --demo",
     "test": "node --test test/*.test.mjs",
+    "migrate": "node apps/migrate.mjs",
     "cli": "node apps/cli.mjs"
   },
   "bin": {

@@ -88,6 +88,8 @@ export function avatar(id) {
         'fill-rule': 'evenodd',
       }),
     )
+  } else if (type === 'workbuddy') {
+    mark.append(svg('path', { d: 'M3 6h4l4 13 3-8 3 8 4-13h4l-6 17h-4l-1-4-1 4H9Z' }))
   } else if (id === 'manual') return icon('brain')
   else {
     out.classList.add('extension')

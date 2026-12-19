@@ -8,7 +8,9 @@ import { discoverClaude } from '../../plugins/claude/inventory.mjs'
 import { discoverOpencode } from '../../plugins/opencode/inventory.mjs'
 import { discoverKiro } from '../../plugins/kiro/inventory.mjs'
 
+import { discoverWorkBuddy } from '../../plugins/workbuddy/inventory.mjs'
 const adapters = {
+  workbuddy: discoverWorkBuddy,
   codex: discoverCodex,
   claude: discoverClaude,
   opencode: discoverOpencode,
@@ -26,7 +28,15 @@ const clean = (str, n = 120) =>
 const object = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {})
 
 // Only the local service chooses roots. A project must never make us follow links outside its tree.
-export function inventory({ home = homedir(), paths = locations(home), root = null } = {}) {
+export function inventory({
+  home = homedir(),
+  paths = locations(home),
+  root = null,
+  only,
+  legacy = false,
+  isolated = false,
+  includeGlobal = true,
+} = {}) {
   const items = [],
     issues = [],
     cache = new Map(),
@@ -45,6 +55,19 @@ export function inventory({ home = homedir(), paths = locations(home), root = nu
   }
   function allowed(path) {
     const real = realpathSync(path)
+    if (isolated) {
+      if (real !== path) return false
+      if (root && inside(root, path)) {
+        if (inside(join(root, '.agents'), path) || (inside(join(root, '.claude'), path) && only !== 'claude'))
+          return false
+        return true
+      }
+      if (!includeGlobal) return false
+      return (
+        [paths[only], only === 'opencode' && paths.openconfig].some((base) => base && inside(base, path)) ||
+        (only === 'claude' && path === join(home, '.claude.json'))
+      )
+    }
     if (root && inside(root, path)) return inside(root, real)
     return bases.some((b) => inside(b, real))
   }
@@ -52,7 +75,10 @@ export function inventory({ home = homedir(), paths = locations(home), root = nu
     if (cache.has(path)) return cache.get(path)
     let result = ''
     try {
-      if (!allowed(path)) throw Error()
+      if (!allowed(path)) {
+        if (isolated) return ''
+        throw Error()
+      }
       const s = statSync(path)
       if (!s.isFile() || (!head && s.size > 8 * 1024 * 1024)) throw Error()
       const fd = openSync(path, 'r')
@@ -89,7 +115,10 @@ export function inventory({ home = homedir(), paths = locations(home), root = nu
     if (dirs.has(dir)) return dirs.get(dir)
     let result = []
     try {
-      if (!allowed(dir)) throw Error()
+      if (!allowed(dir)) {
+        if (isolated) return []
+        throw Error()
+      }
       result = readdirSync(dir, { withFileTypes: true })
         .filter((e) => (e.isDirectory() || e.isSymbolicLink()) && !e.name.startsWith('.'))
         .map((e) => e.name)
@@ -105,6 +134,7 @@ export function inventory({ home = homedir(), paths = locations(home), root = nu
     return result
   }
   for (const [id, scan] of Object.entries(adapters)) {
+    if ((only && id !== only) || (legacy && id === 'workbuddy')) continue
     agent = id
     const map = new Map()
     function add(type, name, path, meta = {}) {

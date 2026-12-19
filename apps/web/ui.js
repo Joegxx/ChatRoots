@@ -8,6 +8,7 @@ import {
   t,
   content as memoryContent,
 } from './editor.js'
+import { openSpaces } from './spaces.js'
 import { showDelivery } from './delivery.js'
 import { reviewReport } from './report.js'
 import { insightsPanel } from './insights.js'
@@ -19,6 +20,7 @@ if (location.hash) {
   history.replaceState(null, '', location.pathname)
   sessionStorage.setItem('chatroots-key', token)
 }
+let workspace
 const empty = (text) => el('div', text, 'help')
 const project = () => $('project').value
 const label = (src) => catalog.sources.find((s) => s.id === src)?.label || tr('手动')
@@ -43,6 +45,7 @@ let catalog,
 const short = (s, n = 60) => (s.length > n ? s.slice(0, n) + '…' : s)
 async function api(name, params = {}, write = false) {
   const options = { headers: { 'X-ChatRoots': token } }
+  if (workspace?.space) options.headers['X-ChatRoots-Space'] = workspace.space
   const payload = { project: project(), ...params }
   if (write)
     Object.assign(options, {
@@ -265,7 +268,9 @@ function banner(root, home) {
   const mark = el('i')
   mark.append(icon(global ? 'globe' : 'folder'))
   const name = global
-    ? t('个人全局记忆', 'Personal memories')
+    ? workspace?.space
+      ? workspace.name + t('空间 · 全局记忆', ' · Global memories')
+      : t('个人全局记忆', 'Personal memories')
     : catalog.projects.find((p) => p.id === project())?.name
   const counts = catalog.globalCounts
   const scope = home ? '*' : project()
@@ -704,7 +709,7 @@ const states = {
   disabled: tr('已禁用'),
 }
 const live = (r) => r.status === 'configured' || r.status === 'installed'
-const order = ['codex', 'claude', 'opencode', 'kiro']
+const order = ['codex', 'claude', 'opencode', 'kiro', 'workbuddy']
 const named = (id, fn) => {
   const b = button(label(id), fn, 'named')
   b.prepend(avatar(id))
@@ -807,6 +812,14 @@ function overview() {
     ),
   )
   $('active').replaceChildren()
+  if (!rows.length && workspace?.space) {
+    const prompt = el('div', '', 'spaceRow')
+    prompt.append(
+      el('span', t('本空间还没有同步来源。', 'No sources synced in this space.')),
+      button(t('管理来源与归属', 'Manage sources'), () => go('spaces')),
+    )
+    $('sources').replaceChildren(prompt)
+  }
   const top = catalog.projects.filter((p) => !p.id.startsWith('u-')).slice(0, 4)
   for (const p of top) {
     const b = button('', () => go(p.chats ? 'sessions' : 'memory', { project: p.id }), 'projectRow')
@@ -1011,6 +1024,7 @@ function status() {
   $('status').textContent = note
 }
 async function go(dest, opts = {}) {
+  if (dest !== 'spaces') $('spaces').replaceChildren()
   if (dest === 'personal') {
     dest = 'memory'
     opts.project = ''
@@ -1034,8 +1048,13 @@ async function go(dest, opts = {}) {
   }
   $('current').textContent = tab(view).textContent
   $('title').textContent = view === 'overview' ? tr('工作台概览') : $('current').textContent
-  document.title = $('title').textContent + ' · ChatRoots'
-  $('parent').textContent = resources() || view === 'delivery' ? tr('Agent 资源') : tr('工作空间')
+  document.title = [workspace?.name, $('title').textContent, 'ChatRoots'].filter(Boolean).join(' · ')
+  $('parent').textContent =
+    resources() || view === 'delivery'
+      ? tr('Agent 资源')
+      : workspace?.space
+        ? workspace.name + t('空间', ' space')
+        : tr('工作空间')
   const target = resources() ? 'resources' : dest
   if (target !== 'sessions') $('thread').replaceChildren()
   if (target !== 'memory') $('memories').replaceChildren()
@@ -1059,6 +1078,7 @@ async function go(dest, opts = {}) {
     if ([...set.options].some((o) => o.value === scopeId)) set.value = scopeId
     set.title = valid.find((p) => p.id === project())?.path || tr('个人全局')
   }
+  if (dest === 'spaces') return workspace.show()
   if (dest === 'report') return report.show(catalog, opts.batch, { scope: opts.scope })
   if (dest === 'insights') return insights.show(catalog, opts)
   if (dest === 'curator') return curator.show(catalog, opts.batch)
@@ -1110,8 +1130,10 @@ async function go(dest, opts = {}) {
     if (!selected) {
       tab('memory').removeAttribute('aria-current')
       tab('personal').setAttribute('aria-current', 'page')
-      $('current').textContent = $('title').textContent = t('个人全局记忆', 'Personal memories')
-      document.title = $('title').textContent + ' · ChatRoots'
+      $('current').textContent = $('title').textContent = workspace?.space
+        ? workspace.name + t('空间 · 全局记忆', ' · Global memories')
+        : t('个人全局记忆', 'Personal memories')
+      document.title = [workspace?.name, $('title').textContent, 'ChatRoots'].filter(Boolean).join(' · ')
     }
     banner($('memoryBanner'), false)
   }
@@ -1167,7 +1189,7 @@ async function update(preferred) {
     !synced &&
     !restore &&
     last?.provider === 'reassessment' &&
-    localStorage.getItem('chatroots-seen-review') !== last.id
+    localStorage.getItem('chatroots-seen-review-' + (workspace?.space || 'legacy')) !== last.id
   )
     view = 'report'
   const keep = synced && !preferred
@@ -1277,5 +1299,18 @@ const restore = JSON.parse(sessionStorage.getItem('chatroots-return') || 'null')
 sessionStorage.removeItem('chatroots-return')
 if (restore && [...document.querySelectorAll('[data-view]')].some((b) => b.dataset.view === restore.view))
   view = restore.view
-if (token) await update(restore?.project)
-else lock()
+if (token) {
+  try {
+    workspace = await openSpaces(token)
+    token = workspace.token
+    if (workspace.space) {
+      $('navigation').querySelector('small').textContent = workspace.name + t('空间', ' space')
+      tab('personal').lastChild.textContent = t('空间全局', 'Space global')
+      $('mode').textContent = workspace.name
+    }
+    await update(restore?.project)
+  } catch (error) {
+    lock()
+    throw error
+  }
+} else lock()

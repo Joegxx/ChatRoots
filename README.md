@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md) · v0.2.0 · [Apache-2.0](LICENSE) · [Roadmap](ROADMAP.md)
 
-A local web workspace for Codex, Claude Code, OpenCode and Kiro. Search conversations, review imported memories, and follow a decision back to its source. Keep global preferences separate from project knowledge.
+A local web workspace for Codex, Claude Code, OpenCode, Kiro and WorkBuddy. Search conversations, review imported memories, and follow a decision back to its source. Keep global preferences separate from project knowledge.
 
 ![ChatRoots with synthetic data](docs/workbench.png)
 
@@ -19,6 +19,14 @@ Use the complete private loopback URL printed in your terminal. The fragment con
 - `npm run demo` runs synthetic fixtures only.
 - `npm run sync` refreshes the local index once. Add `-- --full` to bypass file reuse.
 - `npm test` uses temporary fixtures and a loopback HTTP server.
+
+## Work and personal spaces (development build)
+
+A fresh data directory starts with separate Work and Personal databases. Open **Spaces & sources → Preview & assign**, choose a default or assign individual workspaces, subtrees and chats. Sync each destination separately. Registering the same project in both spaces adds its path only. Each space owns its conversations, memories, reviews, tools and model settings. WorkBuddy uses the local SQLite session index and JSONL transcripts. Only nonempty MEMORY.md files become candidates. Daily notes are counted separately.
+
+Existing indexes retain the original four-source workflow. Run `npm run cli -- preflight` for a read-only migration report. Enabling spaces leaves both old databases on disk and replaces the active view with two **empty** spaces. To keep historical data, run `npm run migrate -- --backup --snapshot "$HOME/chatroots-backup" --open` to back up the original pair and open the [B.1 migration wizard](docs/legacy-migration.md). Confirmation locks assignments. A separate offline command builds both spaces in a new directory.
+
+In space mode append `--space work` or `--space personal` to sync, CLI, MCP, hook, exchange and backup examples. For example, run `npm run sync -- --space work` or `npm run cli -- context --space personal --global`. Restore preserves the original space and requires new source bindings. Local owner access covers both spaces. Use separate OS accounts if other processes must be prevented from reading local files.
 
 ## Admin console
 

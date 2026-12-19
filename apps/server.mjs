@@ -1,3 +1,6 @@
+import { spaceManager } from './spaces.mjs'
+import { controlled, spaceDir, spaces } from '../packages/spaces/control.mjs'
+import { spaceInventory } from './instances.mjs'
 import { curator } from '../packages/curator/service.mjs'
 import { createServer } from 'node:http'
 import { randomBytes } from 'node:crypto'
@@ -15,13 +18,13 @@ import { store } from '../packages/store/service.mjs'
 
 export function createApp(options) {
   const key = randomBytes(32).toString('base64url')
-  const db = store(options.dir)
-  const { curators, ...syncOptions } = options
-  const reviewer = curator(db, { curators })
+  const { curators, brandIcon, ...syncOptions } = options
   const page = (name) => readFileSync(new URL('./web/' + name, import.meta.url), 'utf8')
   const assets = new Map([
     ['/', ['text/html', page('index.html')]],
+    ['/brand.svg', ['image/svg+xml', brandIcon ?? page('brand.svg')]],
     ['/style.css', ['text/css', page('style.css')]],
+    ['/spaces.js', ['text/javascript', page('spaces.js')]],
     ['/admin.js', ['text/javascript', page('admin.js')]],
     ['/i18n.js', ['text/javascript', page('i18n.js')]],
     ['/curator.js', ['text/javascript', page('curator.js')]],
@@ -31,23 +34,45 @@ export function createApp(options) {
     ['/editor.js', ['text/javascript', page('editor.js')]],
     ['/ui.js', ['text/javascript', page('ui.js')]],
   ])
-  let status = { busy: false },
-    worker
-  const refresh = (force = false) => {
-    if (status.busy || reviewer.busy()) return
-    status = { busy: true }
-    worker = new Worker(new URL('./sync.mjs', import.meta.url), { workerData: { ...syncOptions, force } })
-    worker.on('message', (r) => {
-      status.source = r.id
-    })
-    worker.on('error', () => {
-      status.error = true
-    })
-    worker.on('exit', (code) => {
-      status = { busy: false, error: !!code || !!status.error }
-      if (!status.error) reviewer.afterSync()
-    })
+  const contexts = new Map()
+  const busy = () => [...contexts.values()].some((c) => c.status.busy || c.reviewer.busy())
+  function runtime(space) {
+    if (contexts.has(space)) return contexts.get(space)
+    const db = store(space ? spaceDir(options.dir, space) : options.dir)
+    const reviewer = curator(db, { curators, requireConsent: !!space })
+    let status = { busy: false },
+      worker
+    const refresh = (force = false) => {
+      if (busy() || !!space !== controlled(options.dir)) return
+      status = { busy: true }
+      worker = new Worker(new URL('./sync.mjs', import.meta.url), {
+        workerData: { ...syncOptions, space, force },
+      })
+      worker.on('message', (r) => {
+        status.source = r.id
+      })
+      worker.on('error', () => {
+        status.error = true
+      })
+      worker.on('exit', (code) => {
+        status = { busy: false, error: !!code || !!status.error }
+        if (!status.error) reviewer.afterSync()
+      })
+    }
+    const context = {
+      db,
+      reviewer,
+      get status() {
+        return status
+      },
+      refresh,
+      key: space ? randomBytes(32).toString('base64url') : key,
+    }
+    contexts.set(space, context)
+    return context
   }
+  const manage = spaceManager(syncOptions, runtime, busy)
+  if (!controlled(options.dir)) runtime(undefined)
   const server = createServer(async (req, res) => {
     const finish = (code, value, type = 'application/json') => {
       res.writeHead(code, {
@@ -74,7 +99,30 @@ export function createApp(options) {
         path = url.pathname
       const asset = assets.get(path)
       if (asset && req.method === 'GET') return finish(200, asset[1], asset[0])
-      if (req.headers['x-chatroots'] !== key) return finish(403, { error: 'token' })
+      const auth = req.headers['x-chatroots']
+      if (path === '/api/manage') {
+        if (
+          auth !== key ||
+          req.method !== 'POST' ||
+          req.headers.origin !== origin ||
+          req.headers['content-type'] !== 'application/json'
+        )
+          return finish(403, { error: 'token' })
+        const parts = []
+        let size = 0
+        for await (const chunk of req) {
+          size += chunk.length
+          if (size > 1048576) return finish(413, { error: 'size' })
+          parts.push(chunk)
+        }
+        return finish(200, await manage(JSON.parse(Buffer.concat(parts).toString())))
+      }
+      const space = req.headers['x-chatroots-space']
+      if (controlled(options.dir) ? !spaces.includes(space) : space !== undefined)
+        return finish(403, { error: 'space' })
+      const context = contexts.get(space)
+      if (!context || auth !== context.key) return finish(403, { error: 'token' })
+      const { db, reviewer, status, refresh } = context
       if (req.method === 'GET') {
         const q = url.searchParams
         const project = q.get('project') || null
@@ -87,6 +135,7 @@ export function createApp(options) {
         }
         if (path === '/api/delivery')
           return finish(200, {
+            space,
             activity: db.delivery.activity(),
             cli: fileURLToPath(new URL('./cli.mjs', import.meta.url)),
             dataDir: resolve(options.dir),
@@ -113,7 +162,8 @@ export function createApp(options) {
           const root = selected?.path?.startsWith('~/') ? resolve(home, selected.path.slice(2)) : null
           if (project && (!root || !root.startsWith(home + '/') || canonical(root) !== root))
             return finish(400, { error: '项目目录不可用，请选择个人全局或本机用户目录下的项目。' })
-          const context = { home, paths: options.paths, root }
+          if (space) return finish(200, await spaceInventory(syncOptions, space, project, root))
+          const context = { home, paths: options.paths, root, legacy: true }
           return finish(200, await extendInventory(inventory(context), options, context))
         }
         if (path === '/api/list')
@@ -134,6 +184,7 @@ export function createApp(options) {
             return finish(413, { error: 'size' })
           chunks.push(part)
         }
+        if (!!space !== controlled(options.dir)) return finish(409, { error: 'space' })
         const requestBody = JSON.parse(Buffer.concat(chunks).toString())
         if (path.startsWith('/api/curator/')) {
           if (path === '/api/curator/cancel') {
@@ -142,7 +193,7 @@ export function createApp(options) {
           }
           if (path === '/api/curator/settings') return finish(200, reviewer.save(requestBody))
           if (path === '/api/curator/run') {
-            if (status.busy || reviewer.busy()) return finish(409, { error: 'busy' })
+            if (context.status.busy || reviewer.busy()) return finish(409, { error: 'busy' })
             return finish(202, reviewer.start(requestBody))
           }
           return finish(404, { error: 'unknown' })
@@ -185,7 +236,7 @@ export function createApp(options) {
           return finish(200, { ok: true })
         }
         if (path === '/api/sync') {
-          if (reviewer.busy()) return finish(409, { error: 'busy' })
+          if (busy()) return finish(409, { error: 'busy' })
           refresh(force === true)
           return finish(202, { ok: true })
         }
@@ -206,10 +257,19 @@ export function createApp(options) {
     }
   })
   server.on('close', () => {
-    reviewer.close()
-    db.close()
+    for (const { db, reviewer } of contexts.values()) {
+      reviewer.close()
+      db.close()
+    }
   })
-  return { server, key, refresh, status: () => status }
+  return {
+    server,
+    key,
+    refresh: (force = false, space) => {
+      if (!controlled(options.dir) || space) runtime(space).refresh(force)
+    },
+    status: (space) => contexts.get(space)?.status || { busy: false },
+  }
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.umask(0o077)

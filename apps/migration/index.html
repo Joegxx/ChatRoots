@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ChatRoots · 迁移确认</title>
+    <link rel="icon" href="/brand.svg" />
+    <link rel="stylesheet" href="/wizard.css" />
+  </head>
+  <body>
+    <header>
+      <div>
+        <img src="/brand.svg" width="30" height="30" alt="" /><b>ChatRoots</b><span class="muted"> / </span
+        ><strong id="crumb"></strong> <span class="grow"></span><span class="secure" id="secure"></span
+        ><button id="language">EN</button>
+      </div>
+    </header>
+    <main id="main" hidden>
+      <section class="heading">
+        <div>
+          <h1 id="title"></h1>
+          <p id="subtitle"></p>
+        </div>
+        <button id="audit"></button>
+      </section>
+      <section id="metrics"></section>
+      <section class="panel">
+        <div id="proof"></div>
+        <div id="controls">
+          <nav id="tabs"></nav>
+          <input type="search" id="search" autocomplete="off" />
+        </div>
+        <div class="bulk">
+          <span id="description"></span><span class="grow"></span><button id="work"></button
+          ><button id="personal"></button><button id="reset"></button>
+        </div>
+        <div id="rows"></div>
+      </section>
+    </main>
+    <div id="empty" role="status">正在读取已校验的本机备份…</div>
+    <footer hidden>
+      <div>
+        <div class="grow">
+          <strong id="remaining"></strong>
+          <p id="saveStatus" role="status"></p>
+        </div>
+        <button id="save"></button><button id="approve" class="primary"></button>
+      </div>
+    </footer>
+    <dialog id="dialog">
+      <div id="modal"></div>
+      <form method="dialog"><button id="close"></button></form>
+    </dialog>
+    <script type="module" src="/wizard.js"></script>
+  </body>
+</html>

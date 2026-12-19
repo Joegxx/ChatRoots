@@ -2272,3 +2272,186 @@ input[type='checkbox'] {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Source management is separate from ordinary space views. */
+#spacePicker {
+  color: #2854b7;
+  background: #eef4ff;
+  border-color: #cbdaf6;
+  font-weight: 650;
+  max-width: 145px;
+}
+[data-space='personal'] #spacePicker {
+  color: #096450;
+  background: #e8f7f2;
+  border-color: #b8e6d8;
+}
+.workbuddy {
+  color: #128474;
+}
+.avatar.workbuddy {
+  background: #e0f7f0;
+}
+#spaces {
+  align-items: start;
+  gap: 16px;
+}
+#spaces > button {
+  justify-self: start;
+}
+.spaceCard {
+  padding: 19px 22px;
+  min-width: 0;
+  width: 100%;
+}
+.spaceCard h2 {
+  font-size: 16px;
+}
+.spaceCard > * + * {
+  margin-top: 13px;
+}
+.spaceCard details {
+  min-width: 0;
+}
+.spaceCard summary {
+  color: var(--blue);
+  cursor: pointer;
+  font-size: 13px;
+}
+.spaceCard .scroll {
+  overflow-x: auto;
+}
+.spaceCard td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 460px;
+}
+.spaceRow,
+.spaceSession {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.spaceSession {
+  margin-top: 8px;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+.spaceRow {
+  margin-top: 14px;
+}
+.spaceRow input {
+  flex: 1 1 200px;
+}
+.spaceRow select,
+.spaceCard td select {
+  max-width: 100%;
+  min-height: 33px;
+  font-size: 13px;
+}
+.spaceSummary {
+  flex: 1 1 240px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.spaceStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(98px, 1fr));
+  gap: 10px;
+}
+.spaceStats div {
+  padding: 12px 15px;
+  border-radius: 10px;
+  background: #f4f7fb;
+  color: var(--muted);
+}
+.spaceStats strong {
+  display: block;
+  font-size: 21px;
+  color: var(--ink);
+}
+.spaceGroup {
+  min-width: 220px;
+}
+.spaceGroup strong {
+  font-size: 13px;
+}
+.spaceGroup details {
+  margin-top: 6px;
+}
+@media (max-width: 850px) {
+  [data-space] header #last,
+  [data-space] .crumb #parent,
+  [data-space] .crumb > i {
+    display: none;
+  }
+  .spaceCard {
+    padding: 14px;
+  }
+}
+@media (max-width: 580px) {
+  [data-space] .crumb #current {
+    display: none;
+  }
+  [data-space] header .controls {
+    gap: 5px;
+  }
+  [data-space] header select {
+    max-width: 95px;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 640px) {
+  .spaceCard .scroll table,
+  .spaceCard .scroll tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .spaceCard .scroll thead {
+    display: none;
+  }
+  .spaceCard .scroll tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+    gap: 5px 12px;
+    align-items: center;
+  }
+  .spaceCard .scroll td {
+    display: block;
+    height: auto;
+    padding: 0;
+    min-width: 0;
+    border: 0;
+    font-size: 13px;
+  }
+  .spaceCard .scroll td:first-child {
+    grid-column: 1/-1;
+    font-weight: 600;
+  }
+  .spaceCard .scroll td:nth-child(2) {
+    color: var(--muted);
+  }
+  .spaceCard .scroll td:last-child {
+    grid-column: 1/-1;
+  }
+  .spaceSession {
+    gap: 4px;
+  }
+}
+.spaceTree {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.spaceTree input {
+  min-height: auto;
+  margin: 0;
+}

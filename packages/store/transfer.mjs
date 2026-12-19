@@ -19,7 +19,7 @@ const names = ['memory.sqlite', 'sessions.sqlite']
 function check(ok) {
   if (!ok) throw Error('Invalid or incomplete snapshot')
 }
-function inspect(dir) {
+function inspect(dir, space) {
   const hashes = {}
   for (const name of names) {
     const file = join(dir, name)
@@ -27,6 +27,10 @@ function inspect(dir) {
     const db = new DatabaseSync(file, { readOnly: true })
     try {
       db.exec('PRAGMA trusted_schema=OFF')
+      const stamped = db
+        .prepare("SELECT 1 FROM sqlite_master WHERE name='space_identity' AND type='table'")
+        .get()
+      check((stamped ? db.prepare('SELECT space FROM space_identity').get()?.space : undefined) === space)
       check(db.prepare('PRAGMA user_version').get().user_version === 2)
       check(db.prepare('PRAGMA quick_check').get().quick_check === 'ok')
       check(!db.prepare('PRAGMA foreign_key_check').get())
@@ -50,9 +54,11 @@ function inspect(dir) {
 }
 // Both databases use rollback journals. Hold BEGIN IMMEDIATE across the pair
 // during backup. Restore only into a newly-created directory, never a live DB.
-export function transfer(from, to, db = null) {
+export function transfer(from, to, db = null, space, owned) {
   const expected = db ? null : JSON.parse(readFileSync(join(from, 'snapshot.json'), 'utf8'))
-  mkdirSync(to, { mode: 0o700 })
+  if (!db && space) {
+    check(expected.space === space && readFileSync(join(to, '.space'), 'utf8') === space)
+  } else mkdirSync(to, { mode: 0o700 })
   try {
     function copy() {
       for (const name of names) {
@@ -64,15 +70,15 @@ export function transfer(from, to, db = null) {
     }
     if (db) db.snapshot(copy)
     else copy()
-    const hashes = inspect(to)
+    const hashes = inspect(to, space)
     if (db)
-      writeFileSync(join(to, 'snapshot.json'), JSON.stringify({ version: 1, hashes }), {
+      writeFileSync(join(to, 'snapshot.json'), JSON.stringify({ version: 1, hashes, space, owned }), {
         mode: 0o600,
         flag: 'wx',
       })
     else check(expected.version === 1 && names.every((n) => expected.hashes[n] === hashes[n]))
   } catch (e) {
-    rmSync(to, { recursive: true, force: true })
+    if (db || !space) rmSync(to, { recursive: true, force: true })
     throw e
   }
 }

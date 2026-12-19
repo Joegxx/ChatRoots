@@ -6,7 +6,7 @@ import { picker, scopeLabel, summaryCards } from './report.js'
 const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'"
 export async function showDelivery(api, go, catalog) {
   const host = $('delivery')
-  const { activity, home, dataDir, node, cli } = await api('delivery')
+  const { activity, home, dataDir, node, cli, space } = await api('delivery')
   const total = (key) => activity.reduce((n, a) => n + a[key], 0)
   const header = el('div', '', 'boardHead')
   header.append(
@@ -97,7 +97,7 @@ export async function showDelivery(api, go, catalog) {
     const command = mode.value
     permission.hidden = command !== 'mcp'
     if (command === 'mcp' && permission.value === 'write') args.push('--allow-proposals')
-    const params = [cli, command, ...args, '--language', language.value]
+    const params = [cli, command, ...(space ? ['--space', space] : []), ...args, '--language', language.value]
     preview.textContent =
       command === 'mcp'
         ? JSON.stringify(
@@ -156,7 +156,8 @@ export async function showDelivery(api, go, catalog) {
   transfer.append(project, format)
   function examples() {
     const path = catalog.projects.find((p) => p.id === project.value)?.path.replace(/^~(?=\/)/, () => home)
-    const args = path ? '--cwd ' + quote(path) : '--global'
+    const flag = space ? '--space ' + space + ' ' : ''
+    const args = flag + (path ? '--cwd ' + quote(path) : '--global')
     const cmd = 'CHATROOTS_DATA_DIR=' + quote(dataDir) + ' ' + quote(node) + ' ' + quote(cli) + ' '
     const file = quote(home + '/chatroots-export.' + format.value)
     const backup = quote(home + '/chatroots-backup'),
@@ -164,7 +165,7 @@ export async function showDelivery(api, go, catalog) {
     code.textContent = [
       cmd + 'export ' + args + ' --file ' + file,
       cmd + 'import ' + args + ' --file ' + file,
-      cmd + 'backup --to ' + backup,
+      cmd + 'backup ' + flag + '--to ' + backup,
       cmd + 'restore --from ' + backup + ' --to ' + restored,
     ].join('\n\n')
   }

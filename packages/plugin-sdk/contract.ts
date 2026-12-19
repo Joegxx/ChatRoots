@@ -36,6 +36,8 @@ export interface Sink {
   project(cwd: string | undefined, fallback: string): string
   session(row: Conversation): void
   memory(row: Memory): void
+  deleted(nativeId: string): void
+  reference(project: string): void
   issue(code: string): void
 }
 export type InventoryRow = {
